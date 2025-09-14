@@ -23,6 +23,30 @@ class Transformer {
    */
   transformSwitchToIf(switchExp) {
     // Implement here: see Lecture 14
+    const [_tag, ...cases] = switchExp;
+
+    const ifExp = ['if', null, null, null];
+
+    let current = ifExp;
+    
+    for(let i = 0; i < cases.length -1; i++){
+      const [currentCond, currentBlock] = cases[i];
+
+      current[1] = currentCond;
+      current[2] = currentBlock;
+      // these two will extend to index 1 and 2 if not already present
+
+      const next = cases[i+1];
+      const [nextCond, nextBlock] = next;
+
+      current[3] = nextCond === 'else'
+                 ? nextBlock
+                 : ['if'];
+      
+      current = current[3]; //go inside the nested if
+    }
+    //console.log(ifExp);
+    return ifExp;
   }
 
   /**
@@ -30,6 +54,13 @@ class Transformer {
    */
   transformForToWhile(forExp) {
     // Implement here: see Lecture 14
+    const [_tag, init, condition, modifier, exp] = forExp;
+
+    const whileBody = ['begin', exp, modifier];
+    const whileCond = ['while', condition, whileBody];
+    const whileExp = ['begin', init, whileCond];
+
+    return whileExp;
   }
 
   /**

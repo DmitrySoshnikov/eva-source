@@ -45,6 +45,15 @@ class Environment {
    */
   resolve(name) {
     // Implement here: see Lectures 6, 7
+    if(this.record.hasOwnProperty(name)){
+      return this;
+    }
+
+    if(this.parent == null){
+      throw new ReferenceError(`Variable "${name}" is not defined.`);
+    }
+
+    return this.parent.resolve(name);
   }
 }
 

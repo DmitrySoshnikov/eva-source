@@ -1,5 +1,7 @@
 #!/usr/bin/env node
 
+//shebang calls node implicitly 
+
 /**
  * Eva programming language.
  *

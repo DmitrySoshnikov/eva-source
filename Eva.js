@@ -43,10 +43,12 @@ class Eva {
 
     if (this._isNumber(exp)) {
       // Implement here: see Lecture 5
+      return exp;
     }
 
     if (this._isString(exp)) {
       // Implement here: see Lecture 5
+      return exp.slice(1,-1);
     }
 
     // --------------------------------------------
@@ -62,6 +64,8 @@ class Eva {
 
     if (exp[0] === 'var') {
       // Implement here: see Lecture 6
+      const [_, name, value] = exp;
+      return env.define(name, this.eval(value, env));
     }
 
     // --------------------------------------------
@@ -69,6 +73,19 @@ class Eva {
 
     if (exp[0] === 'set') {
       // Implement here: see Lectures 6 and 15
+      const [_, ref, value] = exp;
+
+      if(ref[0] === 'prop'){
+        const [_tag, instance, propName] = ref;
+        const instanceEnv = this.eval(instance, env);
+
+        return instanceEnv.define( //directly installs the variable in the environment record
+          propName,
+          this.eval(value, env),
+        );
+      }
+
+      return env.assign(ref, this.eval(value, env));
     }
 
     // --------------------------------------------
@@ -76,20 +93,43 @@ class Eva {
 
     if (this._isVariableName(exp)) {
       // Implement here: see Lecture 6
+      return env.lookup(exp);
     }
 
     // --------------------------------------------
     // if-expression:
+    /**
+     *  (if <condition>
+     *      <consequent>
+     *      <alternate>)
+     */
 
     if (exp[0] === 'if') {
       // Implement here: see Lecture 8
+      const [_tag, condition, consequent, alternate] = exp;
+
+      if(this.eval(condition, env)){
+        return this.eval(consequent, env);
+      }
+
+      return this.eval(alternate, env);
     }
 
     // --------------------------------------------
     // while-expression:
+    /**
+     *  (while <condition>
+     *         <body>)
+     */
 
     if (exp[0] === 'while') {
       // Implement here: see Lecture 8
+      const [_tag, condition, body] = exp;
+      let result;
+      while(this.eval(condition, env)){
+        result = this.eval(body, env);
+      }
+      return result;
     }
 
     // --------------------------------------------
@@ -99,6 +139,20 @@ class Eva {
 
     if (exp[0] === 'def') {
       // Implement here: see Lectures 11, 12
+      //const [_tag, name, params, body] = exp;
+
+      // const fn= {
+      //   params,
+      //   body,
+      //   env
+      // };
+
+      //JIT-transpile to a variable declaration
+      const varExp = this._transformer
+                         .transformDefToVarLambda(exp);
+
+      //return env.define(name, fn);
+      return this.eval(varExp, env);
     }
 
     // --------------------------------------------
@@ -108,6 +162,9 @@ class Eva {
 
     if (exp[0] === 'switch') {
       // Implement here: see Lecture 14
+      const ifExp = this._transformer
+                        .transformSwitchToIf(exp);
+      return this.eval(ifExp, env);
     }
 
     // --------------------------------------------
@@ -117,6 +174,9 @@ class Eva {
 
     if (exp[0] === 'for') {
       // Implement here: see Lecture 14
+      const whileExp = this._transformer
+                           .transformForToWhile(exp);
+      return this.eval(whileExp, env);
     }
 
     // --------------------------------------------
@@ -126,6 +186,9 @@ class Eva {
 
     if (exp[0] === '++') {
       // Implement here: see Lecture 14
+      const incExp = this._transformer
+                         .transformIncToSet(exp);
+      return this.eval(incExp, env);
     }
 
     // --------------------------------------------
@@ -135,6 +198,9 @@ class Eva {
 
     if (exp[0] === '--') {
       // Implement here: see Lecture 14
+      const decExp = this._transformer
+                         .transformDecToSet(exp);
+      return this.eval(decExp, env);
     }
 
     // --------------------------------------------
@@ -144,6 +210,9 @@ class Eva {
 
     if (exp[0] === '+=') {
       // Implement here: see Lecture 14
+      const incValExp = this._transformer
+                            .transformIncValToSet(exp);
+      return this.eval(incValExp, env);
     }
 
     // --------------------------------------------
@@ -153,6 +222,9 @@ class Eva {
 
     if (exp[0] === '-=') {
       // Implement here: see Lecture 14
+      const decValExp = this._transformer
+                            .transformDecValToSet(exp);
+      return this.eval(decValExp, env);
     }
 
     // --------------------------------------------
@@ -160,6 +232,13 @@ class Eva {
 
     if (exp[0] === 'lambda') {
       // Implement here: see Lecture 12
+      const [_tag, params, body] = exp;
+
+      return {
+        params,
+        body,
+        env //Closure
+      };
     }
 
     // --------------------------------------------
@@ -167,6 +246,18 @@ class Eva {
 
     if (exp[0] === 'class') {
       // Implement here: see Lecture 15
+      const [_tag, name, parent, body] =exp;
+
+      //A class is an environment -- a storage of methods,
+      //and shared properties
+
+      const parentEnv = this.eval(parent, env) || env;
+      const classEnv = new Environment({}, parentEnv);
+
+      //Body is evaluated in the class environment.
+      this._evalBody(body, classEnv);
+
+      return env.define(name, classEnv);
     }
 
     // --------------------------------------------
@@ -174,6 +265,10 @@ class Eva {
 
     if (exp[0] === 'super') {
       // Implement here: see Lecture 16
+
+      //returns the parent component of the class environment
+      const [_tag, className] = exp;
+      return this.eval(className, env).parent;
     }
 
     // --------------------------------------------
@@ -181,6 +276,24 @@ class Eva {
 
     if (exp[0] === 'new') {
       // Implement here: see Lecture 15
+      const classEnv = this.eval(exp[1], env);
+
+      //An instance of a class is an environment !
+      //The `parent` component of the instance environment
+      //is set to its class.
+
+      const instanceEnv = new Environment({}, classEnv); // self or this reference
+
+      const args = exp        //Arguments
+                  .slice(2)
+                  .map(arg => this.eval(arg, env));
+
+      this._callUserDefinedFunction(
+        classEnv.lookup('constructor'),
+        [instanceEnv, ...args],
+      );
+
+      return instanceEnv;
     }
 
     // --------------------------------------------
@@ -188,6 +301,12 @@ class Eva {
 
     if (exp[0] === 'prop') {
       // Implement here: see Lecture 15
+      const [_tag, instance, name] = exp;
+
+      const instanceEnv = this.eval(instance, env);
+
+      return instanceEnv.lookup(name);
+
     }
 
     // --------------------------------------------
@@ -195,6 +314,13 @@ class Eva {
 
     if (exp[0] === 'module') {
       // Implement here: see Lecture 17
+      const [_tag, name, body] = exp;
+
+      const moduleEnv = new Environment({}, env);
+
+      this._evalBlock(body, moduleEnv); //serve as a container for all properties and variables defined in this env
+
+      return env.define(name, moduleEnv);
     }
 
     // --------------------------------------------
@@ -203,7 +329,29 @@ class Eva {
 
     if (exp[0] === 'import') {
       // Implement here: see Lecture 17
+      const [_tag, name] = exp;
+
+      const moduleSrc = fs.readFileSync(
+        `${__dirname}/modules/${name}.eva`,
+        'utf-8',
+      );
+
+      const body = evaParser.parse(`(begin ${moduleSrc})`); //makes easy to use eval function
+
+      const moduleExp = ['module', name, body];
+
+      return this.eval(moduleExp, this.global);
+
+      //TODO:
+      // implement:
+      // cache layer: if the module is already loaded, then return the module instance right away 
+      // named imports: (import (abs, square) Math)
     }
+
+    //TODO:
+    //module exports: (exports (abs, square)) : create an env for export and attach it from the module env
+    //inline exports: (export (def square (x) (* x x)))
+
 
     // --------------------------------------------
     // Function calls:
@@ -239,6 +387,18 @@ class Eva {
 
   _callUserDefinedFunction(fn, args) {
     // Implement here: see Lecture 11
+    const activationRecord = {};
+
+    fn.params.forEach((param, index) => {
+      activationRecord[param] = args[index];
+    });
+
+    const activationEnv = new Environment(
+      activationRecord,
+      fn.env //static scope. if it was just "env", it would be dynamic scope
+    );
+
+    return this._evalBody(fn.body, activationEnv);
   }
 
   _evalBody(body, env) {
@@ -250,6 +410,12 @@ class Eva {
 
   _evalBlock(block, env) {
     // Implement here: see Lecture 7
+    let result;
+    const [_tag, ...expressions] = block;
+    expressions.forEach(exp => {
+      result = this.eval(exp, env);
+    })
+    return result;
   }
 
   _isNumber(exp) {
